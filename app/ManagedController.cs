@@ -17,6 +17,7 @@ sealed class ManagedController : IController
     long retry;
     volatile bool ready;
     volatile string driver = "";
+    volatile string bluetooth = "oczekiwanie na kontroler Bluetooth";
     volatile string status = "Uruchamianie Bluetooth";
     readonly Task pump;
 
@@ -29,7 +30,7 @@ sealed class ManagedController : IController
     public bool Online => Stopwatch.GetElapsedTime(Interlocked.Read(ref seen)).TotalMilliseconds < 2400 && Interlocked.Read(ref seen) != 0;
     public bool Connected => Online && ready;
     public string Status => Connected ? "Switch2Connect • Pro Controller • Bluetooth" :
-        Online ? "USBIP: " + (driver.Length == 0 ? "sprawdzanie" : driver) + " • oczekiwanie na kontroler Bluetooth" : status;
+        Online ? "USBIP: " + (driver.Length == 0 ? "sprawdzanie" : driver) + " • " + bluetooth : status;
 
     public void Send(Output? output) => frames.Writer.TryWrite(output is { } o
         ? $"HE1 {WireClock.Milliseconds} {o.Left.Low} {o.Left.LowAmp} {o.Left.High} {o.Left.HighAmp} {o.Right.Low} {o.Right.LowAmp} {o.Right.High} {o.Right.HighAmp}"
@@ -124,7 +125,20 @@ sealed class ManagedController : IController
                     _ => "stan nieznany"
                 };
             }
+            if (e.Data.StartsWith("HE1 bluetooth ", StringComparison.Ordinal))
+            {
+                bluetooth = e.Data[14..] switch
+                {
+                    "pairing" => "parowanie kontrolera",
+                    "connecting" => "łączenie kontrolera",
+                    "no-radio" => "brak adaptera Bluetooth",
+                    "scanner-error" => "błąd skanowania Bluetooth",
+                    "link-error" => "połączenie nieudane • przytrzymaj SYNC",
+                    _ => "oczekiwanie na kontroler Bluetooth"
+                };
+            }
             if (e.Data is not ("HE1 ready" or "HE1 waiting")) return;
+            if (ready && e.Data == "HE1 waiting") bluetooth = "oczekiwanie na kontroler Bluetooth";
             ready = e.Data == "HE1 ready";
             Interlocked.Exchange(ref seen, Stopwatch.GetTimestamp());
         };
@@ -146,6 +160,7 @@ sealed class ManagedController : IController
         process = null;
         ready = false;
         driver = "";
+        bluetooth = "oczekiwanie na kontroler Bluetooth";
         Interlocked.Exchange(ref seen, 0);
         if (child is null) return;
         using (child)
