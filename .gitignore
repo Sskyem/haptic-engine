@@ -1,0 +1,12 @@
+.research/
+**/bin/
+**/obj/
+dist/
+__pycache__/
+*.log
+*.bak
+*.partial
+*.key
+*private.pem
+controller.yaml
+settings.json
