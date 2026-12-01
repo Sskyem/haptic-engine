@@ -24,7 +24,8 @@ Manifest podpisuje się kluczem RSA poza repozytorium. Klucz publiczny jest osad
 | --- | --- |
 | Silnik na biegu jałowym | Delikatna, okresowa praca przy małej prędkości i niskich obrotach bez gazu |
 | Gazowanie na postoju | Amplituda i częstotliwość rosną wraz z efektywnym gazem i RPM. Drgania opadają z obrotami po puszczeniu gazu |
-| Silnik podczas jazdy | RPM oraz efektywny gaz jako przybliżenie obciążenia. Przejście od postoju zależy od prędkości |
+| Silnik podczas jazdy z gazem | Obroty i efektywna wartość gazu. Poprzednie ustawienia efektu jazdy są używane dla tego trybu |
+| Silnik podczas jazdy bez gazu | Lżejsze drgania zależne od obrotów. Osobna regulacja i wyłącznik |
 | Rozruch i gaszenie | Przejście przez próg RPM. Rozruch jest symulacją pracy rozrusznika |
 | Zmiana biegu | Zmiana biegu skrzyni z pominięciem wejścia na luz |
 | Nawierzchnia | Symulacja z prędkości, przyspieszenia pionowego i zmian identyfikatora materiału pierwszego koła. Identyfikator nie stanowi uniwersalnej klasy asfaltu lub żwiru |
@@ -32,6 +33,8 @@ Manifest podpisuje się kluczem RSA poza repozytorium. Klucz publiczny jest osad
 | Kolizja | Symulacja przy wzroście uszkodzenia podwozia i jednoczesnym przyspieszeniu wzdłużnym |
 | Hamowanie, hamulec silnikowy, retarder | Trzy oddzielne kanały SCS i trzy obwiednie |
 | Kierunkowskazy | Impuls na zboczu zapalenia rzeczywistej lampy, po odpowiedniej stronie |
+
+Do rozróżnienia pedału i tempomatu potrzebna jest aktualna wtyczka. Z poprzednią DLL aplikacja rozróżnia efekt po wartości efektywnej gazu.
 
 Krawężniki, ABS i poślizg pominięto. Użyte kanały nie pozwalają wiarygodnie klasyfikować krawężnika lub aktywacji ABS. Obliczenie poślizgu wymaga również poprawnego powiązania promienia koła, kierunku ruchu i kontaktu z podłożem. Pauza, menu bez aktywnego kanału prędkości i utrata ramek wyłączają efekty. Tester uruchamia ręczne, krótkie efekty także poza grą.
 

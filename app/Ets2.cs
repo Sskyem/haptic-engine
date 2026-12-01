@@ -17,7 +17,7 @@ sealed class Ets2 : IGameIntegration
     public string PluginPath(string root) => Path.Combine(root, "bin", "win_x64", "plugins", PluginFile);
     public IReadOnlyList<Effect> Effects { get; } =
     [
-        new("engine", "Silnik podczas jazdy", Pattern.Continuous, 96, 235, .29),
+        new("engine", "Silnik podczas jazdy z gazem", Pattern.Continuous, 96, 235, .29),
         new("start", "Rozruch – symulowany", Pattern.Burst, 85, 145, .43, 2, 420, true),
         new("stop", "Gaszenie", Pattern.Pulse, 70, 125, .32, 1, 420),
         new("shift", "Zmiana biegu", Pattern.Pulse, 150, 203, .45, 3, 125),
@@ -30,7 +30,8 @@ sealed class Ets2 : IGameIntegration
         new("motorBrake", "Hamulec silnikowy", Pattern.Periodic, 102, 162, .30, 1),
         new("retarder", "Retarder", Pattern.Continuous, 282, 421, .29, 1),
         new("idle", "Silnik na biegu jałowym", Pattern.Periodic, 85, 120, .15),
-        new("rev", "Gazowanie na postoju", Pattern.Continuous, 120, 310, .40, 1)
+        new("rev", "Gazowanie na postoju", Pattern.Continuous, 120, 310, .40, 1),
+        new("coast", "Silnik podczas jazdy bez gazu", Pattern.Continuous, 96, 235, .19)
     ];
 
     Socket? socket;
@@ -57,7 +58,7 @@ sealed class Ets2 : IGameIntegration
 
     record Sample(long Time, bool Active, double Rpm, double Speed, double Throttle, double Brake,
         int Gear, bool MotorBrake, int Retarder, bool Left, bool Right, double Vertical,
-        double Longitudinal, double Damage, uint Surface);
+        double Longitudinal, double Damage, uint Surface, double Pedal);
 
     public bool Poll(Mixer mixer)
     {
@@ -118,13 +119,13 @@ sealed class Ets2 : IGameIntegration
     static bool TryRead(string[] f, out Sample? result)
     {
         result = null;
-        if (f.Length != 16 || f[0] != "HE1" || !long.TryParse(f[1], out var stamp)) return false;
-        Span<double> v = stackalloc double[14];
+        if (f.Length is not (16 or 17) || f[0] != "HE1" || !long.TryParse(f[1], out var stamp)) return false;
+        Span<double> v = stackalloc double[f.Length - 2];
         for (int i = 0; i < v.Length; i++)
             if (!double.TryParse(f[i + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) ||
                 !double.IsFinite(v[i]) || Math.Abs(v[i]) > uint.MaxValue) return false;
         result = new(stamp, v[0] == 1, v[1], v[2], v[3], v[4], (int)v[5], v[6] == 1, (int)v[7],
-            v[8] == 1, v[9] == 1, v[10], v[11], v[12], (uint)v[13]);
+            v[8] == 1, v[9] == 1, v[10], v[11], v[12], (uint)v[13], v.Length == 15 ? v[14] : v[3]);
         return true;
     }
 
@@ -136,13 +137,17 @@ sealed class Ets2 : IGameIntegration
         return ((1 - driving) * (1 - rev), (1 - driving) * rev, driving);
     }
 
+    internal static double DriveThrottle(double pedal) => Math.Clamp((pedal - .02) / .06, 0, 1);
+
     void Apply(Sample s, Mixer mixer)
     {
         void Set(int i, double level, double pitch = .5, Side side = Side.Both) => mixer.Set(Effects[i], level, pitch, side);
         double speed = Math.Abs(s.Speed);
         double rpm = Math.Clamp((s.Rpm - 450) / 1850, 0, 1);
         var engine = EngineBlend(s.Rpm, speed, s.Throttle);
-        Set(0, engine.Driving * (.24 + .38 * rpm + .38 * s.Throttle), rpm);
+        var accelerating = DriveThrottle(s.Pedal);
+        Set(0, engine.Driving * accelerating * (.24 + .38 * rpm + .38 * s.Throttle), rpm);
+        Set(14, engine.Driving * (1 - accelerating) * (.24 + .38 * rpm), rpm);
         Set(12, engine.Idle * .8, Math.Clamp((s.Rpm - 450) / 450, 0, 1));
         Set(13, engine.Rev * (.30 + .46 * rpm + .24 * s.Throttle), rpm);
         var surfaceChange = previous is { } approach && s.Surface != approach.Surface;

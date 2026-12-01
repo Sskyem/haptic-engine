@@ -14,7 +14,7 @@ sockaddr_in destination{};
 _locale_t wire_locale{};
 bool paused = true;
 bool speed_available = false;
-float rpm, speed, throttle, brake, vertical, longitudinal, chassis_wear;
+float rpm, speed, throttle, input_throttle, brake, vertical, longitudinal, chassis_wear;
 int gear;
 unsigned retarder, surface;
 bool motor_brake, left, right;
@@ -28,9 +28,9 @@ void send_frame(bool force)
     last_sent = now;
     char data[320]{};
     const int size = _snprintf_s_l(data, sizeof data, _TRUNCATE,
-        "HE1 %llu %d %.4f %.4f %.4f %.4f %d %d %u %d %d %.4f %.4f %.6f %u",
+        "HE1 %llu %d %.4f %.4f %.4f %.4f %d %d %u %d %d %.4f %.4f %.6f %u %.4f",
         wire_locale, now, !paused && speed_available, rpm, speed, throttle, brake,
-        gear, motor_brake, retarder, left, right, vertical, longitudinal, chassis_wear, surface);
+        gear, motor_brake, retarder, left, right, vertical, longitudinal, chassis_wear, surface, input_throttle);
     if (size > 0 && size < sizeof data)
         sendto(socket_handle, data, size, 0,
             reinterpret_cast<const sockaddr*>(&destination), sizeof destination);
@@ -120,6 +120,7 @@ SCSAPI_RESULT scs_telemetry_init(
     };
     bind(SCS_TELEMETRY_TRUCK_CHANNEL_engine_rpm, SCS_VALUE_TYPE_float, &rpm);
     bind(SCS_TELEMETRY_TRUCK_CHANNEL_effective_throttle, SCS_VALUE_TYPE_float, &throttle);
+    bind(SCS_TELEMETRY_TRUCK_CHANNEL_input_throttle, SCS_VALUE_TYPE_float, &input_throttle);
     bind(SCS_TELEMETRY_TRUCK_CHANNEL_effective_brake, SCS_VALUE_TYPE_float, &brake);
     bind(SCS_TELEMETRY_TRUCK_CHANNEL_engine_gear, SCS_VALUE_TYPE_s32, &gear);
     bind(SCS_TELEMETRY_TRUCK_CHANNEL_motor_brake, SCS_VALUE_TYPE_bool, &motor_brake);

@@ -8,6 +8,10 @@ static class SelfTest
         Check(Ets2.EngineBlend(650, 0, 0) == (1, 0, 0));
         Check(Ets2.EngineBlend(1700, 0, .8) == (0, 1, 0));
         Check(Ets2.EngineBlend(1500, 12, .5) == (0, 0, 1));
+        Check(Ets2.DriveThrottle(0) == 0);
+        Check(Ets2.DriveThrottle(.01) == 0);
+        Check(Ets2.DriveThrottle(.4) == 1);
+        Check(Ets2.DriveThrottle(.05) is > 0 and < 1);
         var transition = Ets2.EngineBlend(800, .5, .15);
         Check(transition.Idle > 0 && transition.Rev > 0 && transition.Driving > 0);
         using (var signer = System.Security.Cryptography.RSA.Create(2048))

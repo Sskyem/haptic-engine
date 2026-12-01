@@ -81,12 +81,13 @@ class IntegrationTests(unittest.TestCase):
                     callback(code, None, context)
 
                 emit(4)
-                for name, value in ((b"truck.speed", 15), (b"truck.engine.rpm", 1250)):
+                for name, value in ((b"truck.speed", 15), (b"truck.engine.rpm", 1250), (b"truck.input.throttle", .25)):
                     index, callback, context = channels[name]
                     callback(name, index, c.byref(FloatValue(5, 0, value)), context)
                 emit(2)
                 fields = receiver.recv(512).split()
-                self.assertEqual(len(fields), 16)
+                self.assertEqual(len(fields), 17)
+                self.assertEqual(fields[-1], b"0.2500")
                 self.assertEqual(fields[2:5], [b"1", b"1250.0000", b"15.0000"])
                 emit(3)
                 self.assertEqual(receiver.recv(512).split()[2], b"0")
