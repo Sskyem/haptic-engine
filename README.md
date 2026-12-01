@@ -8,7 +8,7 @@ Aplikacja Windows 11 x64 dla Euro Truck Simulator 2 i kontrolera Nintendo Switch
 2. Przy pierwszym przejściu zakończ poprzedni Switch2Connect z zasobnika i wyłącz jego osobny autostart, jeśli jest aktywny. Instalator przejmuje dostępną konfigurację Microsoft Store lub AppData do własnego katalogu ustawień. Wcześniejsze profile Haptic Engine pozostają dostępne.
 3. Uruchom Haptic Engine. Aplikacja używa **System BLE + USBIP + Switch2**. W **Controller** zobaczysz stan sterownika i kontrolera. Jeśli Windows nie ma sterownika USBIP, użyj instalatora używanego wcześniej z Switch2Connect. Sparuj kontroler w ustawieniach Bluetooth Windows w razie potrzeby.
 4. W **Games** wskaż ETS2 i wybierz **Zainstaluj wtyczkę** przy zamkniętej grze. DLL trafia do `bin/win_x64/plugins/haptic_ets2.dll`. Następnie przetestuj oba aktuatory w **Controller** i uruchom ETS2. Steam Input może mapować wystawiony kontroler wirtualny.
-5. W **Settings → Aktualizacje** sprawdzisz wersję i pobierzesz nowe wydanie. Zamknij ETS2 przed instalacją. Po instalacji aplikacja uruchamia się ponownie. Wymaganą wymianę DLL ETS2 aplikacja pokazuje osobno w **Games**.
+5. W **Settings → Aktualizacje** sprawdzisz wersję i zobaczysz postęp pobierania w procentach oraz MiB. Zamknij ETS2 przed instalacją. Instalator wyświetla etap pracy, a po restarcie aplikacja potwierdza aktualizację. Wymaganą wymianę DLL ETS2 aplikacja pokazuje osobno w **Games**.
 
 Aplikacja instaluje się na koncie użytkownika, a jej ustawienia i logi znajdują się w `%LOCALAPPDATA%\Haptic Engine`. Możesz odinstalować aplikację z ustawień Windows. Aby odinstalować DLL z katalogu gry, najpierw użyj **Usuń wtyczkę** w zakładce **Games**.
 

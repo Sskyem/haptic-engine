@@ -23,8 +23,11 @@ static class Setup
             var update = args.Length == 2 && args[0] == "--wait" && int.TryParse(args[1], out _);
             if (!verify && !update && MessageBox.Show("Zainstalować Haptic Engine dla bieżącego użytkownika?", "Haptic Engine", MessageBoxButtons.YesNo) != DialogResult.Yes)
                 return;
+            using var progress = verify ? null : new SetupProgress();
+            progress?.Show();
             if (update)
             {
+                progress?.Set("Czekanie na zamknięcie Haptic Engine…");
                 Process? old = null;
                 try { old = Process.GetProcessById(int.Parse(args[1])); }
                 catch (ArgumentException) { }
@@ -32,7 +35,7 @@ static class Setup
                     if (old is not null && !old.WaitForExit(15000)) throw new IOException("Zakończ Haptic Engine przed instalacją.");
             }
             if (!verify) EnsureClosed();
-            Install(verify);
+            Install(verify, update, progress);
         }
         catch (Exception e)
         {
@@ -51,7 +54,7 @@ static class Setup
         }
     }
 
-    static void Install(bool verify)
+    static void Install(bool verify, bool update, SetupProgress? progress)
     {
         var work = verify ? Path.GetTempPath() : Root;
         Directory.CreateDirectory(work);
@@ -60,6 +63,7 @@ static class Setup
         if (!verify && !Directory.Exists(App) && Directory.Exists(prior)) Directory.Move(prior, App);
         try
         {
+            progress?.Set("Rozpakowywanie plików…");
             Directory.CreateDirectory(stage);
             using (var input = File.OpenRead(Environment.ProcessPath!))
             using (var payload = new MemoryStream())
@@ -83,9 +87,11 @@ static class Setup
                 using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
                 zip.ExtractToDirectory(stage);
             }
+            progress?.Set("Sprawdzanie nowej wersji…");
             RunCheck(Path.Combine(stage, "HapticEngine.exe"));
             if (verify) return;
             if (Directory.Exists(prior)) Directory.Delete(prior, true);
+            progress?.Set("Instalowanie plików…");
             var upgraded = Directory.Exists(App);
             if (upgraded) Directory.Move(App, prior);
             try
@@ -94,7 +100,8 @@ static class Setup
                 RunCheck(Exe);
                 MigrateController();
                 Register();
-                using var launched = Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true });
+                progress?.Set("Uruchamianie Haptic Engine…");
+                using var launched = Process.Start(new ProcessStartInfo(Exe, update ? "--updated" : "") { UseShellExecute = true });
                 if (launched is null || launched.WaitForExit(1500)) throw new IOException("Nowa aplikacja zakończyła pracę podczas startu.");
             }
             catch
@@ -121,6 +128,30 @@ static class Setup
             throw new IOException("Przekroczono czas testu instalacji.");
         }
         if (process.ExitCode != 0) throw new IOException("Test instalacji nie powiódł się.");
+    }
+
+    sealed class SetupProgress : Form
+    {
+        readonly Label status = new() { AutoSize = true, Left = 18, Top = 18 };
+        readonly ProgressBar bar = new() { Left = 18, Top = 50, Width = 342, Style = ProgressBarStyle.Marquee };
+
+        public SetupProgress()
+        {
+            Text = "Instalowanie Haptic Engine";
+            ClientSize = new(380, 92);
+            ControlBox = false;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            Controls.AddRange([status, bar]);
+        }
+
+        public void Set(string message)
+        {
+            status.Text = message;
+            Refresh();
+            Application.DoEvents();
+        }
     }
 
     static void MigrateController()

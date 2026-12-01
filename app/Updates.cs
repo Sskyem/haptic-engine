@@ -53,16 +53,36 @@ sealed class Updates
         return Convert.ToHexString(await SHA256.HashDataAsync(stream)).Equals(digest, StringComparison.OrdinalIgnoreCase);
     }
 
-    public async Task<string> Download(UpdateManifest release)
+    public async Task<string> Download(UpdateManifest release, IProgress<(long Received, long? Total)> progress)
     {
         var path = Path.Combine(folder, "HapticEngineSetup.exe");
         var partial = path + ".partial";
         try
         {
-            using var response = await Http.GetAsync(release.Url, HttpCompletionOption.ResponseHeadersRead);
+            if (File.Exists(path) && await Matches(path, release.Sha256)) return path;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+            var token = deadline.Token;
+            using var response = await Http.GetAsync(release.Url, HttpCompletionOption.ResponseHeadersRead, token);
             response.EnsureSuccessStatusCode();
             await using (var stream = File.Create(partial))
-                await response.Content.CopyToAsync(stream);
+            await using (var source = await response.Content.ReadAsStreamAsync(token))
+            {
+                var total = response.Content.Headers.ContentLength;
+                var buffer = new byte[128 * 1024];
+                long received = 0;
+                long last = System.Diagnostics.Stopwatch.GetTimestamp();
+                progress.Report((0, total));
+                int count;
+                while ((count = await source.ReadAsync(buffer, token)) > 0)
+                {
+                    await stream.WriteAsync(buffer.AsMemory(0, count), token);
+                    received += count;
+                    if (System.Diagnostics.Stopwatch.GetElapsedTime(last).TotalMilliseconds < 180) continue;
+                    progress.Report((received, total));
+                    last = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
+                progress.Report((received, total));
+            }
             if (!await Matches(partial, release.Sha256))
                     throw new InvalidDataException("Suma kontrolna instalatora jest błędna.");
             File.Move(partial, path, true);

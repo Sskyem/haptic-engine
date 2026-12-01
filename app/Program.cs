@@ -31,7 +31,7 @@ static class Program
         var initial = config.Load();
         using var runtime = new Runtime(config, initial);
         var measure = args.Contains("--measure");
-        using var window = new MainWindow(runtime, config, measure || args.Contains("--startup") && initial.Minimized, measure);
+        using var window = new MainWindow(runtime, config, measure || args.Contains("--startup") && initial.Minimized, measure, args.Contains("--updated"));
         Application.Run(window);
     }
 }
@@ -49,6 +49,9 @@ sealed class MainWindow : Form
     string? downloaded;
     string updateStatus = "";
     bool updating;
+    Label? updateLabel;
+    ProgressBar? updateBar;
+    int? updatePercent;
     readonly bool startHidden, measure;
     readonly NotifyIcon tray;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 300 };
@@ -63,13 +66,14 @@ sealed class MainWindow : Form
     GameSettings Game => Settings.Games[game.Id];
     Profile Profile => Game.Profiles.First(p => p.Name == Game.Selected);
 
-    public MainWindow(Runtime runtime, Config config, bool startHidden, bool measure)
+    public MainWindow(Runtime runtime, Config config, bool startHidden, bool measure, bool updated)
     {
         this.runtime = runtime;
         this.config = config;
         updates = new(config.Folder);
         this.startHidden = startHidden;
         this.measure = measure;
+        if (updated) { page = "Settings"; updateStatus = "Aktualizacja zainstalowana"; }
         game = runtime.Games[0];
         Text = "Haptic Engine";
         Font = new("Segoe UI", 10);
@@ -78,7 +82,7 @@ sealed class MainWindow : Form
         MinimumSize = new(720, 470);
         Size = new(870, 620);
         StartPosition = FormStartPosition.CenterScreen;
-        Icon = SystemIcons.Application;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         var rail = new FlowLayoutPanel
         {
             Dock = DockStyle.Left, Width = 178, BackColor = Panel, Padding = new(14),
@@ -125,7 +129,7 @@ sealed class MainWindow : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (!measure) BeginInvoke(async () => { if (updates.Due) await CheckUpdates(); });
+        if (!measure && updateStatus.Length == 0) BeginInvoke(async () => { if (updates.Due) await CheckUpdates(); });
         if (startHidden) BeginInvoke(() =>
         {
             if (Settings.Tray && !measure) HideToTray();
@@ -220,6 +224,7 @@ sealed class MainWindow : Form
             case "Effects": DrawEffects(); break;
             case "Controller": DrawController(); break;
             case "Settings":
+                DrawUpdates();
                 content.Controls.Add(Toggle("Autostart z Windowsem", IsAutoStart(), AutoStart));
                 content.Controls.Add(Toggle("Uruchamiaj zminimalizowany przy autostarcie", Settings.Minimized,
                     v => runtime.Update(Settings with { Minimized = v })));
@@ -227,7 +232,7 @@ sealed class MainWindow : Form
                     v => runtime.Update(Settings with { Tray = v })));
                 DiagnosticsToggle();
                 GlobalGain();
-                DrawUpdates();
+
                 content.Controls.Add(MakeButton("Przywróć ustawienia domyślne", () =>
                 {
                     if (MessageBox.Show(this, "Przywrócić ustawienia i usunąć zapisane profile?", Text,
@@ -250,7 +255,11 @@ sealed class MainWindow : Form
     void DrawUpdates()
     {
         content.Controls.Add(Label($"Aktualizacje   •   Wersja {Updates.Current.ToString(3)}"));
-        if (updateStatus.Length > 0) content.Controls.Add(Label(updateStatus));
+        updateLabel = Label(updateStatus);
+        updateBar = new ProgressBar { Width = 340, Visible = updating };
+        content.Controls.Add(updateLabel);
+        content.Controls.Add(updateBar);
+        RefreshUpdateProgress();
         if (available is { } release)
             content.Controls.Add(Label($"Wersja {release.Version}{Environment.NewLine}{release.Notes}"));
         var check = MakeButton("Sprawdź aktualizacje", () => _ = CheckUpdates());
@@ -265,11 +274,21 @@ sealed class MainWindow : Form
         }
     }
 
+    void RefreshUpdateProgress()
+    {
+        if (page != "Settings" || updateLabel is null || updateBar is null || updateLabel.IsDisposed) return;
+        updateLabel.Text = updateStatus;
+        updateBar.Visible = updating;
+        updateBar.Style = updatePercent.HasValue ? ProgressBarStyle.Continuous : ProgressBarStyle.Marquee;
+        if (updatePercent is int percent) updateBar.Value = percent;
+    }
+
     async Task CheckUpdates()
     {
         if (updating) return;
         updating = true;
-        updateStatus = "Sprawdzanie wydań";
+        updatePercent = null;
+        updateStatus = "Sprawdzanie wydań…";
         if (page == "Settings") Draw();
         try
         {
@@ -285,24 +304,44 @@ sealed class MainWindow : Form
     {
         if (updating || available is null) return;
         updating = true;
-        updateStatus = "Pobieranie aktualizacji";
+        updatePercent = null;
+        updateStatus = downloaded is null ? "Łączenie z GitHubem…" : "Sprawdzanie instalatora…";
         Draw();
         try
         {
-            downloaded ??= await updates.Download(available);
+            var progress = new Progress<(long Received, long? Total)>(value =>
+            {
+                if (!updating || downloaded is not null) return;
+                var mib = value.Received / 1048576d;
+                if (value.Total is > 0)
+                {
+                    updatePercent = (int)Math.Clamp(100d * value.Received / value.Total.Value, 0, 100);
+                    updateStatus = $"Pobieranie {available.Version}  •  {updatePercent}%  •  {mib:0.0} / {value.Total.Value / 1048576d:0.0} MiB";
+                }
+                else updateStatus = $"Pobieranie {available.Version}  •  {mib:0.0} MiB";
+                RefreshUpdateProgress();
+            });
+            downloaded ??= await updates.Download(available, progress);
             if (IsDisposed) return;
             if (runtime.Games.Any(game => game.Running))
             {
                 updateStatus = "Pobrano. Zamknij ETS2 i wybierz instalację ponownie.";
                 return;
             }
+            updateStatus = $"Wersja {available.Version} pobrana. Gotowa do instalacji.";
+            RefreshUpdateProgress();
             if (MessageBox.Show(this, "Zakończyć Haptic Engine i zainstalować aktualizację?",
                 Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            updateStatus = "Weryfikowanie instalatora…";
+            updatePercent = null;
+            RefreshUpdateProgress();
             if (!await Updates.Matches(downloaded, available.Sha256))
             {
                 downloaded = null;
                 throw new InvalidDataException("Pobrany instalator zmienił się. Pobierz go ponownie.");
             }
+            updateStatus = "Uruchamianie instalatora…";
+            RefreshUpdateProgress();
             using var setup = Process.Start(new ProcessStartInfo(downloaded, $"--wait {Environment.ProcessId}") { UseShellExecute = true });
             if (setup is null) throw new IOException("Nie uruchomiono instalatora.");
             exiting = true;
